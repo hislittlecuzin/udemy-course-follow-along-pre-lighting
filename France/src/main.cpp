@@ -1,0 +1,294 @@
+#include <iostream>
+#include <sstream>
+
+#define GLEW_STATIC
+#include "GL/glew.h"
+#include "GLFW/glfw3.h"
+#include "glm/gtc/matrix_transform.hpp"
+
+#include "ShaderProgram.h"
+#include "Texture2D.h"
+#include "Camera.h"
+#include "Mesh.h"
+
+const char* APP_TITLE = "Intro to Open GL 1";
+int gWindowWidth = 800;
+int gWindowHeight = 600;
+GLFWwindow* gWindow = NULL;
+bool gFullScreen = false;
+bool gWireframe = false;
+//const std::string texture1 = "airplane.png";
+//const std::string texture2FileName = "crate.jpg";
+
+
+//OrbitCamera orbitCamera;
+//float gYaw = 0.0f;
+//float gPitch = 0.0f;
+//float gRadius = 10.0f;
+FPSCamera fpsCamera(glm::vec3(0.0f, 3.0f, 5.0f), 0.0f, 0.0f);
+const double ZOOM_SENSITIVITY = -3.0f;
+const float MOVE_SPEED = 5.0f; //units per second.
+const float MOUSE_SENSITIVITY = 0.1f; // 0.25f;
+
+
+
+void glfw_onKey(GLFWwindow* window, int key, int scancode, int action, int mode);
+void glfw_OnFrameBufferSize(GLFWwindow* window, int width, int height);
+void glfw_onMouseMove(GLFWwindow* window, double posX, double posY);
+void glfw_onMouseScroll(GLFWwindow* window, double deltaX, double deltaY);
+void update(double elapsedTime);
+void ShowFPS(GLFWwindow * window);
+bool initOpenGL();
+
+int main() {
+	if (!initOpenGL()) {
+		std::cerr << "GLFW initialization failed!" << std::endl;
+		return -1;
+	}
+
+	ShaderProgram shaderProgram;
+	shaderProgram.loadShaders("basic.vert", "basic.frag");
+
+	// Model Positions
+
+	glm::vec3 modelPos[] = {
+		glm::vec3(-2.5f, 1.0f, 0.0f),
+		glm::vec3(2.5f, 1.0f, 0.0f),
+		glm::vec3(0.0f, 0.0f, 0.0f),
+		glm::vec3(0.0f, 0.0f, 0.0f),
+	};
+
+	//Model scale
+	glm::vec3 modelScale[] = {
+		glm::vec3(1.0f, 1.0f, 1.0f),
+		glm::vec3(1.0f, 1.0f, 1.0f),
+		glm::vec3(1.0f, 1.0f, 1.0f),
+		glm::vec3(10.0f, 1.0f, 10.0f),
+	};
+
+	//load meshes and textures
+	const int numModels = 4;
+	Mesh mesh[numModels];
+	Texture2D texture[numModels];
+
+	mesh[0].loadOBJ("models/crate.obj");
+	mesh[1].loadOBJ("models/woodcrate.obj");
+	mesh[2].loadOBJ("models/robot.obj");
+	mesh[3].loadOBJ("models/floor.obj");
+
+	mesh[0].loadPNG("textures/crate.jpg", true);
+	mesh[1].loadPNG("textures/woodcrate_diffuse.jpg", true);
+	mesh[2].loadPNG("textures/robot_diffuse.jpg", true);
+	mesh[3].loadPNG("textures/tile_floor.jpg", true);
+
+
+	double lastTime = glfwGetTime();
+
+	//main loop!
+	while (!glfwWindowShouldClose(gWindow)) {
+
+		ShowFPS(gWindow);
+
+		double currentTime = glfwGetTime();
+		double deltaTime = currentTime - lastTime;
+
+		glfwPollEvents();
+		update(deltaTime);
+
+
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+
+
+		glm::mat4 model, view, projection; 
+
+		//orbitCamera.setLookAt(cubePos);
+		//orbitCamera.rotate(gYaw, gPitch);
+		//orbitCamera.setRadius(gRadius);
+
+
+		view = fpsCamera.getViewMatrix(); //orbitCamera.getViewMatrix();
+
+		projection = glm::perspective(glm::radians(fpsCamera.getFOV()), (float)gWindowWidth / (float)gWindowHeight, 0.1f, 100.0f);
+
+		shaderProgram.use();
+
+		shaderProgram.setUniform("model", model);
+		shaderProgram.setUniform("view", view);
+		shaderProgram.setUniform("projection", projection);
+		
+		for (int i = 0; i < numModels; i++) {
+			model = glm::translate(glm::mat4(), modelPos[i]) * glm::scale(glm::mat4(), modelScale[i]);
+			shaderProgram.setUniform("model", model);
+
+			texture[i].bind(0);
+			mesh[i].draw();
+			texture[i].unbind(0);
+		}
+		
+		
+
+
+		glfwSwapBuffers(gWindow);
+
+		lastTime = currentTime;
+	}
+
+	
+
+	glfwTerminate();
+	return 0;
+}
+
+bool initOpenGL() {
+	if (!glfwInit()) {
+		std::cerr << "GLFW failed to initialize!" << std::endl;
+		return false;
+	}
+
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+
+	if (gFullScreen) {
+		GLFWmonitor* pMonitor = glfwGetPrimaryMonitor();
+		const GLFWvidmode* pVmode = glfwGetVideoMode(pMonitor);
+		if (pVmode != NULL) {
+			gWindow = glfwCreateWindow(pVmode->width, pVmode->height, APP_TITLE, pMonitor, NULL);
+		}
+	}
+	else {
+		gWindow = glfwCreateWindow(gWindowWidth, gWindowHeight, APP_TITLE, NULL, NULL);
+	}
+
+
+	if (gWindow == NULL) {
+		std::cerr << "Failed to Create window!!" << std::endl;
+		glfwTerminate();
+		return false;
+	}
+
+	glfwMakeContextCurrent(gWindow);
+
+	glfwSetKeyCallback(gWindow, glfw_onKey);
+	glfwSetCursorPosCallback(gWindow, glfw_onMouseMove);
+	glfwSetScrollCallback(gWindow, glfw_onMouseScroll);
+
+	glfwSetInputMode(gWindow, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+	glfwSetCursorPos(gWindow, gWindowWidth / 2.0, gWindowHeight / 2.0);
+
+	if (glewInit() != GLEW_OK) {
+		std::cerr << "GLEW failed to initialize!" << std::endl;
+
+		glfwTerminate();
+		return false;
+	}
+
+	glClearColor(.23f, .38f, .47f, 1.0f);
+	glViewport(0, 0, gWindowWidth, gWindowHeight);
+
+	glEnable(GL_DEPTH_TEST);
+
+	return true;
+}
+
+void glfw_onKey(GLFWwindow* window, int key, int scancode, int action, int mode) {
+	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
+		glfwSetWindowShouldClose(window, GL_TRUE);
+	}
+	return;
+	if (key == GLFW_KEY_W && action == GLFW_PRESS) {
+		gWireframe = !gWireframe;
+		if (gWireframe) {
+			glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+		}
+		else {
+			glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+		}
+	}
+}
+
+void glfw_OnFrameBufferSize(GLFWwindow* window, int width, int height) {
+	gWindowWidth = width;
+	gWindowHeight = height;
+	glViewport(0, 0, gWindowWidth, gWindowHeight);
+}
+
+void glfw_onMouseMove(GLFWwindow* window, double posX, double posY) {
+	//static glm::vec2 lastMousePos = glm::vec2(0, 0);
+	//
+	//if (glfwGetMouseButton(gWindow, GLFW_MOUSE_BUTTON_LEFT) == 1) {
+	//	gYaw -= ((float)posX - lastMousePos.x) * MOUSE_SENSITIVITY;
+	//	gPitch += ((float)posY - lastMousePos.y) * MOUSE_SENSITIVITY;
+	//}
+	//
+	//if (glfwGetMouseButton(gWindow, GLFW_MOUSE_BUTTON_RIGHT) == 1) {
+	//	float dx = 0.01f * ((float)posX - lastMousePos.x);
+	//	float dy = 0.01f * ((float)posY - lastMousePos.y);
+	//	gRadius += dx - dy;
+	//}
+	//
+	//lastMousePos.x = (float)posX;
+	//lastMousePos.y = (float)posY;
+}
+
+void glfw_onMouseScroll(GLFWwindow* window, double deltaX, double deltaY) {
+	double fov = fpsCamera.getFOV() + deltaY * ZOOM_SENSITIVITY;
+	fov = glm::clamp(fov, 1.0, 120.0);
+
+	fpsCamera.setFOV((float)fov);
+}
+
+void update(double elapsedTime) {
+	double mouseX, mouseY;
+
+	glfwGetCursorPos(gWindow, &mouseX, &mouseY);
+
+	fpsCamera.rotate((float)(gWindowWidth / 2.0 - mouseX) * MOUSE_SENSITIVITY, (float)(gWindowHeight / 2.0 - mouseY) * MOUSE_SENSITIVITY);
+
+	glfwSetCursorPos(gWindow, gWindowWidth / 2.0, gWindowHeight / 2.0);
+
+
+	if (glfwGetKey(gWindow, GLFW_KEY_W) == GLFW_PRESS)
+		fpsCamera.move(MOVE_SPEED * (float)elapsedTime * fpsCamera.getLook());
+	else if (glfwGetKey(gWindow, GLFW_KEY_S) == GLFW_PRESS)
+		fpsCamera.move(MOVE_SPEED * (float)elapsedTime * -fpsCamera.getLook());
+
+	if (glfwGetKey(gWindow, GLFW_KEY_D) == GLFW_PRESS)
+		fpsCamera.move(MOVE_SPEED * (float)elapsedTime * fpsCamera.getRight());
+	else if (glfwGetKey(gWindow, GLFW_KEY_A) == GLFW_PRESS)
+		fpsCamera.move(MOVE_SPEED * (float)elapsedTime * -fpsCamera.getRight());
+
+	if (glfwGetKey(gWindow, GLFW_KEY_Z) == GLFW_PRESS)
+		fpsCamera.move(MOVE_SPEED * (float)elapsedTime * fpsCamera.getUp());
+	else if (glfwGetKey(gWindow, GLFW_KEY_X) == GLFW_PRESS)
+		fpsCamera.move(MOVE_SPEED * (float)elapsedTime * -fpsCamera.getUp());
+}
+
+void ShowFPS(GLFWwindow * window) {
+	static double previousSeconds = 0.0;
+	static int frameCount = 0;
+	double elapsedSeconds;
+	double currentSeconds = glfwGetTime(); //returns seconds since GLFW started as a double
+
+	elapsedSeconds = currentSeconds - previousSeconds;
+
+	//limit Text update 4 times per seconds
+	if (elapsedSeconds > .25) {
+		previousSeconds = currentSeconds;
+		double fps = (double)frameCount / elapsedSeconds;
+		double msPerFrame = 1000.0 / fps;
+
+		std::ostringstream outs;
+		outs.precision(3);
+		outs << std::fixed << APP_TITLE << "  " << "FPS: " << fps << "  " << "Frame Time: " << msPerFrame << " (ms)";
+
+		glfwSetWindowTitle(window, outs.str().c_str());
+
+		frameCount = 0;
+	}
+
+	frameCount++;
+
+}
