@@ -10,6 +10,12 @@
 #include "Texture2D.h"
 #include "Camera.h"
 #include "Mesh.h"
+#include "Thing.h"
+#include "Human.h"
+#include "Globals.h"
+
+//const std::string texture1 = "airplane.png";
+//const std::string texture2FileName = "crate.jpg";
 
 const char* APP_TITLE = "Intro to Open GL 1";
 int gWindowWidth = 800;
@@ -17,8 +23,13 @@ int gWindowHeight = 600;
 GLFWwindow* gWindow = NULL;
 bool gFullScreen = false;
 bool gWireframe = false;
-//const std::string texture1 = "airplane.png";
-//const std::string texture2FileName = "crate.jpg";
+double deltaTime;
+
+
+//Input Stuff
+const double ZOOM_SENSITIVITY = -3.0f;
+const float MOVE_SPEED = 5.0f; //units per second.
+const float MOUSE_SENSITIVITY = 0.1f; // 0.25f;
 
 
 //OrbitCamera orbitCamera;
@@ -26,19 +37,20 @@ bool gWireframe = false;
 //float gPitch = 0.0f;
 //float gRadius = 10.0f;
 FPSCamera fpsCamera(glm::vec3(0.0f, 3.0f, 5.0f), 0.0f, 0.0f);
-const double ZOOM_SENSITIVITY = -3.0f;
-const float MOVE_SPEED = 5.0f; //units per second.
-const float MOUSE_SENSITIVITY = 0.1f; // 0.25f;
+CharacterCamera myCamera(glm::vec3(0.0f, 0.0f, 0.0f), 0.0f, 0.0f);
 
-
+Human* mainPlayer;
 
 void glfw_onKey(GLFWwindow* window, int key, int scancode, int action, int mode);
 void glfw_OnFrameBufferSize(GLFWwindow* window, int width, int height);
 void glfw_onMouseMove(GLFWwindow* window, double posX, double posY);
 void glfw_onMouseScroll(GLFWwindow* window, double deltaX, double deltaY);
 void update(double elapsedTime);
+void ProcessInput();
 void ShowFPS(GLFWwindow * window);
 bool initOpenGL();
+
+
 
 int main() {
 	if (!initOpenGL()) {
@@ -50,7 +62,6 @@ int main() {
 	shaderProgram.loadShaders("basic.vert", "basic.frag");
 
 	// Model Positions
-
 	glm::vec3 modelPos[] = {
 		glm::vec3(-2.5f, 1.0f, 0.0f),
 		glm::vec3(2.5f, 1.0f, 0.0f),
@@ -70,18 +81,17 @@ int main() {
 	const int numModels = 4;
 	Mesh mesh[numModels];
 	Texture2D texture[numModels];
+	Thing things[numModels];
 
-	mesh[0].loadOBJ("models/crate.obj");
-	mesh[1].loadOBJ("models/woodcrate.obj");
-	mesh[2].loadOBJ("models/robot.obj");
-	mesh[3].loadOBJ("models/floor.obj");
+	things[0].LoadModelAndTexture("models/crate.obj", "textures/crate.jpg");
+	things[1].LoadModelAndTexture("models/woodcrate.obj", "textures/woodcrate_diffuse.jpg");
+	things[2].LoadModelAndTexture("models/robot.obj", "textures/robot_diffuse.jpg");
+	things[3].LoadModelAndTexture("models/floor.obj", "textures/tile_floor.jpg");
 
-	mesh[0].loadPNG("textures/crate.jpg", true);
-	mesh[1].loadPNG("textures/woodcrate_diffuse.jpg", true);
-	mesh[2].loadPNG("textures/robot_diffuse.jpg", true);
-	mesh[3].loadPNG("textures/tile_floor.jpg", true);
-
-
+	Human player(glm::vec3(0.5f, 1.0f, 0.5f), true);
+	player.position += 1;
+	mainPlayer = &player;
+	
 	double lastTime = glfwGetTime();
 
 	//main loop!
@@ -90,24 +100,23 @@ int main() {
 		ShowFPS(gWindow);
 
 		double currentTime = glfwGetTime();
-		double deltaTime = currentTime - lastTime;
+		deltaTime = currentTime - lastTime;
 
 		glfwPollEvents();
 		update(deltaTime);
+		ProcessInput();
 
 
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 
-
-		glm::mat4 model, view, projection; 
+		glm::mat4 model, view, projection;
 
 		//orbitCamera.setLookAt(cubePos);
 		//orbitCamera.rotate(gYaw, gPitch);
 		//orbitCamera.setRadius(gRadius);
 
-
-		view = fpsCamera.getViewMatrix(); //orbitCamera.getViewMatrix();
+		view = myCamera.getViewMatrix(); //fpsCamera.getViewMatrix(); ///orbitCamera.getViewMatrix();
 
 		projection = glm::perspective(glm::radians(fpsCamera.getFOV()), (float)gWindowWidth / (float)gWindowHeight, 0.1f, 100.0f);
 
@@ -118,16 +127,27 @@ int main() {
 		shaderProgram.setUniform("projection", projection);
 		
 		for (int i = 0; i < numModels; i++) {
+			//model = glm::translate(glm::mat4(), modelPos[i]) * glm::scale(glm::mat4(), modelScale[i]);
 			model = glm::translate(glm::mat4(), modelPos[i]) * glm::scale(glm::mat4(), modelScale[i]);
+
+			things[i].Update(model);
+			
 			shaderProgram.setUniform("model", model);
 
-			texture[i].bind(0);
-			mesh[i].draw();
-			texture[i].unbind(0);
+			//player.Update(model);
+			//myCamera.setPosition(player.GetPosition() + glm::vec3(0, 1, 0));
 		}
-		
-		
+		{
+			//player updates:
+			model = glm::translate(glm::mat4(), player.GetPosition()) * glm::scale(glm::mat4(), glm::vec3(1.0f, 1.0f, 1.0f) );
 
+			player.Update(model);
+
+			shaderProgram.setUniform("model", model);
+
+
+			myCamera.setPosition(player.GetPosition() + glm::vec3(0, 1, 0));
+		}
 
 		glfwSwapBuffers(gWindow);
 
@@ -241,6 +261,7 @@ void glfw_onMouseScroll(GLFWwindow* window, double deltaX, double deltaY) {
 }
 
 void update(double elapsedTime) {
+	return;
 	double mouseX, mouseY;
 
 	glfwGetCursorPos(gWindow, &mouseX, &mouseY);
@@ -290,5 +311,42 @@ void ShowFPS(GLFWwindow * window) {
 	}
 
 	frameCount++;
+
+}
+
+
+
+
+void ProcessInput() {
+	
+	double mouseX, mouseY;
+
+	glfwGetCursorPos(gWindow, &mouseX, &mouseY);
+
+
+	mainPlayer->yRotation += (float)(gWindowWidth / 2.0 - mouseX) * MOUSE_SENSITIVITY;
+	//myCamera.rotate(mainPlayer->yRotation, (float)(gWindowHeight / 2.0 - mouseY) * MOUSE_SENSITIVITY);
+	//fpsCamera.rotate((float)(gWindowWidth / 2.0 - mouseX) * MOUSE_SENSITIVITY, (float)(gWindowHeight / 2.0 - mouseY) * MOUSE_SENSITIVITY);
+
+	glfwSetCursorPos(gWindow, gWindowWidth / 2.0, gWindowHeight / 2.0);
+
+
+	if (glfwGetKey(gWindow, GLFW_KEY_W) == GLFW_PRESS)
+		mainPlayer->position += (MOVE_SPEED * (float)deltaTime * myCamera.getLook());
+	else if (glfwGetKey(gWindow, GLFW_KEY_S) == GLFW_PRESS)
+		mainPlayer->position += (MOVE_SPEED * (float)deltaTime * -myCamera.getLook());
+
+	if (glfwGetKey(gWindow, GLFW_KEY_D) == GLFW_PRESS)
+		mainPlayer->position += (MOVE_SPEED * (float)deltaTime * myCamera.getRight());
+	else if (glfwGetKey(gWindow, GLFW_KEY_A) == GLFW_PRESS)
+		mainPlayer->position += (MOVE_SPEED * (float)deltaTime * -myCamera.getRight());
+
+	if (glfwGetKey(gWindow, GLFW_KEY_Z) == GLFW_PRESS) {}
+		//mainPlayer->position += (MOVE_SPEED * (float)deltaTime * myCamera.getUp());
+	else if (glfwGetKey(gWindow, GLFW_KEY_X) == GLFW_PRESS) {}
+		//mainPlayer->position += (MOVE_SPEED * (float)deltaTime * -myCamera.getUp());
+
+
+
 
 }

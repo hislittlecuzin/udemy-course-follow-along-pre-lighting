@@ -1,21 +1,33 @@
 #pragma once
-#include "Mesh.h"
+
 #include "glm/glm.hpp"
+
+#include "Mesh.h"
+#include"Collision.h"
 
 class Thing {
 
 public:
 	Thing();
 
-	void Update(const std::string& modelFilename);
+	Thing(glm::vec3 unitsFromCenter);
+
+	void Update(glm::mat4 &model);
+
+	void LoadModelAndTexture(const std::string& modelFilename, const std::string& textureFilename);
+
+	AABB aabb;
+
+	glm::vec3 GetPosition() { return position; }
 
 
-private:
+	glm::vec3 position;
+	float yRotation = 0.0f;
+protected:
 	Mesh representation;
 
 	void Draw();
 
-
-	glm::vec3 position;
+	
 
 };

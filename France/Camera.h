@@ -1,6 +1,7 @@
 #pragma once
 #ifndef CAMERA_H
 #define CAMERA_H
+
 #include "glm/glm.hpp"
 #include "glm/gtc/constants.hpp"
 
@@ -40,11 +41,24 @@ protected:
 
 };
 
+class CharacterCamera : public Camera {
+public:
+	CharacterCamera(glm::vec3 position, float yaw = glm::pi<float>(), float pitch = 0.0f);
+
+	virtual void setPosition(const glm::vec3& position);
+	virtual void rotate(float yaw, float pitch);
+	///<summary>Not to be used. Use setPosition() instead.</summary>
+	virtual void move(const glm::vec3& offsetPos);
+
+private:
+	void updateCameraVectors();
+};
+
 
 class FPSCamera : public Camera
 {
 public:
-	FPSCamera(glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f), float yaw = glm::pi<float>(), float pitch = 0.0f); //(yaw) initial angle faces -Z
+	FPSCamera(glm::vec3 position, float yaw = glm::pi<float>(), float pitch = 0.0f); //(yaw) initial angle faces -Z
 
 	virtual void setPosition(const glm::vec3& position);
 	virtual void rotate(float yaw, float pitch); //in degrees

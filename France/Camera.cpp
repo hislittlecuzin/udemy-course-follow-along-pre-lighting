@@ -3,6 +3,9 @@
 
 const float DEF_FOV = 45.0f;
 
+
+#pragma region Base Camera 
+
 Camera::Camera() 
 	:mPosition(glm::vec3(0.0f,0.0f,0.0f)),
 	mTargetPos(glm::vec3(0.0f, 0.0f, 0.0f)),
@@ -39,6 +42,56 @@ const glm::vec3& Camera::getUp() const {
 	return mUp;
 }
 
+#pragma endregion
+
+#pragma region CharacterCamera
+
+CharacterCamera::CharacterCamera(glm::vec3 position, float yaw, float pitch) {
+	mPosition = position;
+	mYaw = yaw;
+	mPitch = pitch;
+}
+
+void CharacterCamera::setPosition(const glm::vec3& position) {
+	mPosition = position;
+	updateCameraVectors();
+}
+
+///Don't need?
+void CharacterCamera::move(const glm::vec3& offsetPos) {
+	mPosition += offsetPos;
+	updateCameraVectors();
+}
+
+void CharacterCamera::rotate(float yaw, float pitch) {
+	mYaw += glm::radians(yaw);
+	mPitch += glm::radians(pitch);
+
+	//constrain the pitch
+	mPitch = glm::clamp(mPitch, -glm::pi<float>() / 2.0f + 0.1f, glm::pi<float>() / 2.0f - 0.1f);
+	updateCameraVectors();
+}
+
+void CharacterCamera::updateCameraVectors() {
+	//Spherical to cartesian coordinates
+
+	glm::vec3 look;
+	look.x = cosf(mPitch) * sinf(mYaw);
+	look.y = sinf(mPitch);
+	look.z = cosf(mPitch) * cosf(mYaw);
+
+	mLook = glm::normalize(look);
+
+	mRight = glm::normalize(glm::cross(mLook, WORLD_UP));
+	mUp = glm::normalize(glm::cross(mRight, mLook));
+
+	mTargetPos = mPosition + mLook;
+}
+
+#pragma endregion
+
+#pragma region FPS Camera (Deprecated? Free cam?)
+
 FPSCamera::FPSCamera(glm::vec3 position, float yaw, float pitch) {
 	mPosition = position;
 	mYaw = yaw;
@@ -62,6 +115,26 @@ void FPSCamera::rotate(float yaw, float pitch) {
 	mPitch = glm::clamp(mPitch, -glm::pi<float>() / 2.0f + 0.1f, glm::pi<float>() / 2.0f - 0.1f);
 	updateCameraVectors();
 }
+
+void FPSCamera::updateCameraVectors() {
+	//Spherical to cartesian coordinates
+
+	glm::vec3 look;
+	look.x = cosf(mPitch) * sinf(mYaw);
+	look.y = sinf(mPitch);
+	look.z = cosf(mPitch) * cosf(mYaw);
+
+	mLook = glm::normalize(look);
+
+	mRight = glm::normalize(glm::cross(mLook, WORLD_UP));
+	mUp = glm::normalize(glm::cross(mRight, mLook));
+
+	mTargetPos = mPosition + mLook;
+}
+
+#pragma endregion
+
+#pragma region Orbit Camera
 
 OrbitCamera::OrbitCamera() 
 	:mRadius(10.0f)
@@ -95,18 +168,5 @@ void OrbitCamera::updateCameraVectors() {
 	mPosition.z = mTargetPos.z + mRadius * cosf(mPitch) * cosf(mYaw);
 }
 
-void FPSCamera::updateCameraVectors() {
-	//Spherical to cartesian coordinates
+#pragma endregion
 
-	glm::vec3 look;
-	look.x = cosf(mPitch) * sinf(mYaw);
-	look.y = sinf(mPitch);
-	look.z = cosf(mPitch) * cosf(mYaw);
-
-	mLook = glm::normalize(look);
-
-	mRight = glm::normalize(glm::cross(mLook, WORLD_UP));
-	mUp = glm::normalize(glm::cross(mRight, mLook));
-
-	mTargetPos = mPosition + mLook;
-}

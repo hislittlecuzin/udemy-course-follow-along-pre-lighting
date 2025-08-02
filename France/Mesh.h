@@ -4,7 +4,6 @@
 #include <vector>
 #include <string>
 
-
 #include "GL/glew.h"
 #include "glm/glm.hpp"
 #include "src/Texture2D.h"
